@@ -65,7 +65,7 @@ Response shape:
 
 `search-tours`, `search-hotels`, and `cheapest-tours` share these rules:
 
-- `date_from`…`date_to` is the departure (hotel check-in) window: `date_to` ≥ `date_from`, at most 31 days (a calendar month). A fixed stay is a one-day window: `date_from` = `date_to` = check-in, `nights_min` = `nights_max` = nights.
+- `date_from`…`date_to` is the departure (hotel check-in) window: `date_to` ≥ `date_from`, at most 31 days (a calendar month). For hotel-only bookings a fixed stay is a one-day window: `date_from` = `date_to` = check-in, `nights_min` = `nights_max` = nights.
 - `price_max` and every returned `price` are totals for the whole party and the whole stay.
 - One offer per hotel (the cheapest), both providers merged; `more_offers` counts other dates/options for that hotel; `total_found` counts hotels. `rating` is on a 0–10 scale; `stars: null` = unknown. `limit` defaults to 10 (max 30).
 - Children: `kids_ages` (one age per child, 0–17) on `search-tours`, `search-hotels` and `cheapest-tours`.
@@ -75,11 +75,14 @@ Response shape:
 - `meal` and `resort` take one value and `meal` matches exactly: for «завтраки или всё включено» or «Кемер или Белек» run one search per value. A resort includes its districts.
 - `resort` must be a name from `list-destinations` for that country; districts inside a region are listed as «Регион: Район». If a provider does not know the resort, it is skipped (see `notes`) rather than searched country-wide.
 - Always pass `nights_min` and `nights_max` explicitly (`nights_min` ≤ `nights_max`; defaults are 7–10 for tours and hotels). Level.Travel searches at most 5 night values: a wider range is clamped to `nights_min`…`nights_min`+4 with a note, while Travelata searches the full range. For wider ranges run several searches one after another.
+- For packages, `nights_min/max` constrain the entire trip. Add `hotel_nights_min/max` for an explicit stay requirement. For seven hotel nights allow a longer trip if travel is overnight. Check `departure_date`, `tour_nights`, `hotel_nights`, and `hotel_check_in` when present.
+- For an outbound airport requirement use the airport IATA and `strict_origin_airport` or `strict_destination_airport`. Use separate searches when the return airports also matter.
+- `tripcom_link_type=homepage` opens the hotel homepage. A `city_search` link opens the specified city with the starting date, duration and party counts.
 - Meal codes: `RO` (без питания), `BB` (завтраки), `HB` (полупансион), `FB` (полный пансион), `AI` (всё включено), `UAI` (ультра всё включено). Pass codes, not names: `meal` for `search-tours` / `search-hotels`, a `meals` list for `cheapest-tours`.
 - `search-hotels` also requires `departure_city` even for hotel-only stays. Pass the user's home city, or `Москва` if unknown; it only affects availability.
 - `beach_distance_max` (metres) and `beach_line_max` (1 = first line) keep only offers whose provider reports a value within the limit (unknown values are hidden); offers carry `beach_distance_m` and `beach_line` (`null` = unknown).
 - An empty result's note names the filters that removed the options and the cheapest blocked price — use it instead of a diagnostic re-search.
-- `get-tour-details` works for tour and hotel-only `offer_id`s. It returns the confirmed `price` (may differ from the search — re-check the budget), `transfer` (`group`, `individual`, or `none` = not included) and `flight_type` (`charter` / `regular`).
+- `get-tour-details` works for tour and hotel-only `offer_id`s. Travelata returns a starting `price` including the current fuel surcharge (may differ from the search — re-check the budget), `transfer` (`group`, `individual`, or `none` = not included) and `flight_type` (`charter` / `regular`).
 - `hotels` (`search-tours` / `search-hotels`, up to 10 names in Latin script as the property spells it) compares specific properties: offers are limited to them and the result adds `named_hotels` — one entry per name with the matched `hotel`, `status` `matches`, `filtered_out` (with `reason`, e.g. over budget or fewer stars, plus `min_price`, `meal`, `check_in`, `nights`) or `not_found` (no offer for these dates, meal and party in this resort), and `other_matches` when a brand covers several hotels. Verify the matched `hotel` is the one meant. Search each resort separately.
 - `cheapest-tours` (`get_cheapest_travelata_tours`) is a quick Travelata-only overview of the cheapest tours: `departure_city`, `country`, `date_from`, `date_to`, optional `nights_min` / `nights_max`, `adults` (default 2), `kids_ages`, `resorts` (list), `meals` (list of codes), `stars_min`, `limit` (default 10). Refresh a chosen result with `get-tour-details` using its `offer_id`.
 
@@ -123,7 +126,7 @@ On failure, stdout is a small JSON object with `error`, `category`, and `message
 | Category | Meaning | What to do |
 |----------|---------|------------|
 | `tool_error` | The server rejected or could not run the call; `message` is its text | See below |
-| `rate_limited` | HTTP 429 from the service; `message` includes `retry after N s` when the server sent `Retry-After` | Wait about a minute (or `N` seconds) |
+| `rate_limited` | HTTP 429 or an MCP tool limit; `message` includes `retry after N s` when the server sent `Retry-After` | Wait about a minute (or `N` seconds) |
 | `timeout`, `network_error`, `http_error`, others | Transport or protocol failure | Retry once later, then tell the user |
 
 For `tool_error`, `message` is the first text item of the server's error with the `Error executing tool <name>: ` prefix and any URLs removed, capped at 300 characters. Typical texts:
@@ -131,7 +134,7 @@ For `tool_error`, `message` is the first text item of the server's error with th
 - Russian validation message (dates, nights, meal codes, …) — fix the input; do not repeat the same call.
 - «Источник отклонил параметры запроса…» — the provider rejected the parameters; change them.
 - «Источник временно недоступен. Повторите позже.» — provider outage; retry once later, then tell the user.
-- «Сервис поиска сейчас перегружен…» or «Слишком много запросов…» — rate limit; wait about a minute.
+- «Сервис поиска сейчас перегружен…» or «Слишком много запросов…» is returned as `rate_limited`; wait about a minute.
 
 Never start a second `search-tours` while one is running, and do not repeat it with identical arguments — widen dates or filters within the user's hard constraints instead.
 
@@ -139,7 +142,7 @@ Never start a second `search-tours` while one is running, and do not repeat it w
 
 For tool calls the CLI preserves normalized MCP data:
 
-1. If the tool result has `isError` exactly `true`, fail with `tool_error` (exit 1); only the sanitized first text item is surfaced as `message`, never `structuredContent`.
+1. If the tool result has `isError` exactly `true`, fail with `rate_limited` for a recognized limit or `tool_error` otherwise (exit 1); only the sanitized first text item is surfaced as `message`, never `structuredContent`.
 2. Prefer `structuredContent` when present.
 3. Else, if the first text content item is a JSON document, decode and return it.
 4. Else return the MCP result/content object without inventing fields.

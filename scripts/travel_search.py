@@ -31,7 +31,7 @@ COMMAND_TO_TOOL = {
     "list-destinations": "list_destinations",
 }
 
-_VERSION = "2.6.0"
+_VERSION = "2.7.0"
 # Newest first; the first entry is requested in initialize.
 _SUPPORTED_PROTOCOL_VERSIONS = ("2025-06-18", "2025-03-26", "2024-11-05")
 _PROTOCOL_VERSION = _SUPPORTED_PROTOCOL_VERSIONS[0]
@@ -511,7 +511,10 @@ def _normalize_tool_result(result):
     # Tool-level error: surface only the sanitized server text, never
     # structuredContent or raw content items.
     if result.get("isError") is True:
-        raise McpError("tool_error", _tool_error_message(result))
+        message = _tool_error_message(result)
+        if message.startswith(("Слишком много запросов. Лимит — ", "Сервис поиска сейчас перегружен запросами.")):
+            raise McpError("rate_limited", message)
+        raise McpError("tool_error", message)
     if "structuredContent" in result and result["structuredContent"] is not None:
         return result["structuredContent"]
     content = result.get("content")

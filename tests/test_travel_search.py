@@ -768,6 +768,13 @@ class TravelSearchTests(unittest.TestCase):
         self.assertNotIn("https://evil.example/secret", blob)
         self.assertNotIn("evil.example", blob)
 
+    def test_tool_call_limit_reports_rate_limited(self):
+        _STATE.tool_result = {"isError": True, "content": [{"type": "text",
+            "text": "Error executing tool search_tours: Слишком много запросов. Лимит — 20 вызовов в минуту."}]}
+        code, stdout, _ = _run_main(["search-tours", "--input", "{}"])
+        self.assertEqual(code, 1)
+        self.assertEqual(_load_json_stdout(stdout)["category"], "rate_limited")
+
     def test_http_429_reports_rate_limited(self):
         _STATE.http_status = 429
         for header, message in (
@@ -1047,7 +1054,7 @@ class TravelSearchTests(unittest.TestCase):
     def test_version_synchronization(self):
         skill = (ROOT / "SKILL.md").read_text(encoding="utf-8")
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
-        self.assertEqual(pkg["version"], "2.6.0")
+        self.assertEqual(pkg["version"], "2.7.0")
         data, _ = self._skill_frontmatter()
         meta = data.get("metadata")
         # Agent Skills: metadata must be a YAML mapping of string values
@@ -1056,7 +1063,7 @@ class TravelSearchTests(unittest.TestCase):
             meta, dict, msg="metadata must be a YAML block mapping"
         )
         self.assertEqual(meta.get("author"), "MissiaL")
-        self.assertEqual(str(meta.get("version")), "2.6.0")
+        self.assertEqual(str(meta.get("version")), "2.7.0")
         self.assertIsInstance(
             meta.get("version"),
             str,
@@ -1093,14 +1100,14 @@ class TravelSearchTests(unittest.TestCase):
             msg="metadata must not use inline JSON-style object syntax",
         )
         # CLI client info / User-Agent stay synchronized with the release
-        self.assertEqual(travel_search._CLIENT_INFO.get("version"), "2.6.0")
+        self.assertEqual(travel_search._CLIENT_INFO.get("version"), "2.7.0")
         client = travel_search.McpClient(endpoint=self.server.endpoint, timeout=5)
         client.list_tools()
         for r in _STATE.requests:
-            self.assertEqual(r["headers"].get("user-agent"), "travel-search-ru/2.6.0")
+            self.assertEqual(r["headers"].get("user-agent"), "travel-search-ru/2.7.0")
             if r["body"].get("method") == "initialize":
                 self.assertEqual(
-                    r["body"]["params"]["clientInfo"]["version"], "2.6.0"
+                    r["body"]["params"]["clientInfo"]["version"], "2.7.0"
                 )
         self.assertNotIn("2.0.1", pkg["version"])
         self.assertNotIn("2.0.0", pkg["version"])
@@ -1376,9 +1383,9 @@ class TravelSearchTests(unittest.TestCase):
         usage = (ROOT / "references" / "usage.md").read_text(encoding="utf-8")
         pkg = json.loads((ROOT / "package.json").read_text(encoding="utf-8"))
 
-        self.assertEqual(pkg["version"], "2.6.0")
+        self.assertEqual(pkg["version"], "2.7.0")
         metadata, _ = self._skill_frontmatter()
-        self.assertEqual(metadata["metadata"]["version"], "2.6.0")
+        self.assertEqual(metadata["metadata"]["version"], "2.7.0")
 
         activity_example = (
             'python scripts/travel_search.py search-activities --input '

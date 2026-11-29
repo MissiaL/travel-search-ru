@@ -4,7 +4,7 @@ description: "Use while planning a trip when Russian-catalog search is needed: p
 compatibility: Requires Python 3.8+ and outbound HTTPS access to https://mcp.botclaw.ru/travel. Search criteria are sent to this read-only service; it does not book.
 metadata:
   author: MissiaL
-  version: "2.6.0"
+  version: "2.7.0"
   keywords: "travel,travel-planning,trip-planner,itinerary,flights,trains,rail,tours,hotels,excursions,activities,mcp,russia,turkey,egypt,путешествия,планирование путешествий,туры,авиабилеты,поезда,жд билеты,отели,экскурсии,booking"
   permissions: "outbound HTTPS only to https://mcp.botclaw.ru/travel; execute bundled scripts/travel_search.py"
 ---
@@ -85,12 +85,15 @@ If children are in the party and ages are unknown, **ask for ages** before prese
 - В предложениях есть `beach_distance_m` и `beach_line` — данные источника; `null` значит «неизвестно», а не «близко». Рейтинг — по шкале 0–10.
 - Выдача — по одному варианту на отель (самый дешёвый); `more_offers` — сколько ещё дат и вариантов у отеля.
 - `cheapest-tours` — быстрый обзор самых дешёвых туров только из Travelata; для выбранного предложения вызовите `get-tour-details` с его `offer_id`.
-- `tripcom_url` в ответе `search-hotels` (и `search-tours`, когда вариантов мало) — выдача отелей Trip.com на те же даты и состав, без перелёта. Покажите её отдельной строкой «Ещё отели на Trip.com» после вариантов; если вариантов мало или нет — предложите её явно. Передавайте ссылку без изменений.
+- Для пакета `departure_date` и прежнее `check_in` обозначают начало тура. Показывайте `tour_nights` и `hotel_nights` отдельно. Для запроса «7 ночей в отеле» задайте `hotel_nights_min=7` и `hotel_nights_max=7`, а диапазон длительности тура выбирайте с учётом перелёта. Дату заселения подтверждает `hotel_check_in`, если она известна.
+- В деталях Travelata `price` — цена от за всех со сбором. Тип всего пакета дан в `flight_type`, в `routes` указаны индексы списка `flight_segments`. Рейс и багаж сверяйте по сегменту и выбранному тарифу. Для трансфера смотрите `transfer_description`.
+- `tripcom_url` в ответе `search-hotels` (и `search-tours`, когда вариантов мало) — при `tripcom_link_type=city_search` открывает город, даты и количество гостей. При `homepage` это общая страница, параметры вводятся на сайте. Покажите её отдельной строкой «Ещё отели на Trip.com» после вариантов; если вариантов мало или нет — предложите её явно. Передавайте ссылку без изменений.
 
 ## Авиабилеты
 
 - `search-flights`: `return_date` (`YYYY-MM-DD`) необязателен. Поездку туда-обратно длиннее 30 дней сервер ищет как два перелёта в одну сторону: у элементов есть `leg` (`outbound` или `return`), итоговая цена — их сумма. Поиск в одну сторону возвращает самый дешёвый вариант на каждую дату — часто это один результат. Цены всегда для эконом-класса, даже если `trip_class` ≠ 0.
 - Цены авиабилетов — за одного взрослого; `price_total_adults` — сумма за взрослых. Детские тарифы источник не даёт — так и скажите. `one_way_combo` — два билета в одну сторону, когда они дешевле туда-обратно. Время в `departure_at` местное: вылет в 00:55 — это ночь накануне.
+- Если назван конкретный аэропорт, передайте его IATA в `origin` или `destination` и соответствующий флаг `strict_origin_airport` или `strict_destination_airport`. Результат содержит фактические аэропорты туда. Если важен аэропорт обратного рейса, проверьте его отдельным поиском на обратную дату.
 - Пустой ответ авиапоиска значит «нет в кэше цен», а не «нет рейсов»: проверьте соседние даты в `flight-calendar` и дайте ссылку.
 - `flight-calendar`: `month` в формате `YYYY-MM`; цены — за билет в одну сторону.
 
@@ -108,7 +111,7 @@ If children are in the party and ages are unknown, **ask for ages** before prese
 
 1. Clarify hard constraints: place, dates/nights, travelers, budget, and every must-have condition (meal, stars, distance to the beach).
 2. Translate each constraint into a parameter literally — never leave a must-have only in your head:
-   - Fixed stay («с 5 по 11») → `date_from` = `date_to` = check-in date, `nights_min` = `nights_max` = number of nights. Flexible dates → a `date_from`…`date_to` window.
+   - Fixed hotel-only stay («с 5 по 11») → `date_from` = `date_to` = check-in date, `nights_min` = `nights_max` = number of nights. Flexible dates → a `date_from`…`date_to` window.
    - Budget → `price_max` for the whole party and the whole stay; convert per-person or per-night budgets first.
    - Place → the exact resort name from `list-destinations` (a district inside a region looks like «Регион: Район»; a resort includes its districts).
    - Party → `adults` and `kids_ages` (each child's age).
@@ -138,5 +141,5 @@ If children are in the party and ages are unknown, **ask for ages** before prese
 
 - Flights: route, dates, price, transfers/baggage notes if present, then link.
 - Trains: train number, departure/arrival time, travel time, indicative carriage prices, the non-real-time warning, then link.
-- Tours/hotels: property, stars/rating, area, meal, check-in and nights, price, brief fit note, then link.
+- Tours/hotels: property, stars/rating, area, meal, departure or confirmed hotel check-in, hotel and tour nights, price, brief fit note, then link.
 - Prefer short conclusions over long tables.
